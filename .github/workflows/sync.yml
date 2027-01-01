@@ -1,0 +1,43 @@
+name: Copy new posts from Blogger
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Copy posts
+        run: python3 sync.py
+      - name: Save changes
+        id: save
+        run: |
+          git add index.html posts sync.json
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Copy posts from Blogger"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Collect site files
+        if: steps.save.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        run: mkdir _site && cp -r index.html about.html 404.html phrases.html posts _site/
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.save.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+      - id: deploy
+        uses: actions/deploy-pages@v5
+        if: steps.save.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
